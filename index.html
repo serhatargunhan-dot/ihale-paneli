@@ -38,6 +38,7 @@ button.small{padding:4px 9px;font-size:12.5px}
 input[type=search],input[type=text],input[type=number],select,textarea{font:inherit;color:var(--ink);background:var(--input);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
 input[type=search]{min-width:220px}
 .list{display:grid;gap:10px}
+.grp-h{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 0;padding:6px 2px;border-bottom:2px solid var(--gold);font-weight:700;color:var(--gold);font-size:15px}.grp-h:first-child{margin-top:0}.grp-h small{color:var(--muted);font-weight:500;font-size:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:center;cursor:pointer}
 .card:hover{border-color:var(--muted)}
 .due{font-weight:700;font-size:15px}
@@ -259,20 +260,25 @@ async function runAnaliz(id,files,fresh){const box=$('#smsg'),bar=$('#sbar');con
     renderDetail();}catch(e){msg('Hata: '+(e&&e.message||e));}}
 
 // ---------- render: liste ----------
+function dayK(iso){if(!iso)return '0000-00-00';const d=new Date(iso);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function dayLbl(k){const t=dayK(new Date().toISOString()),y=dayK(new Date(Date.now()-864e5).toISOString()),tm=dayK(new Date(Date.now()+864e5).toISOString());if(k===t)return 'Bugün';if(k===y)return 'Dün';if(k===tm)return 'Yarın';if(k==='0000-00-00')return 'Tarihsiz';const [a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});}
+function grouped(L){const son=S.sort==='son';const out=[];let cur=null,buf=[];const flush=()=>{if(buf.length)out.push(`<div class="grp-h"><span>${son?'Son gün: ':''}${esc(dayLbl(cur))}${son?'':' eklenenler'}</span><small>${buf.length} ilan</small></div>`+buf.map(card).join(''));};
+  L.forEach(x=>{const k=dayK(son?x.son:x._ek);if(k!==cur){flush();cur=k;buf=[];}buf.push(x);});flush();return out.join('');}
+
 function renderList(){
   if(!GRPS.includes(S.view))S.view='dt';const G=S.view,bapV=G==='bap';const all=Object.entries(S.ihaleler).map(([id,d])=>({id,...d})).filter(x=>grp(x)===G);
   let L=all.filter(x=>{const s=st(x.id);const past=new Date(x.son)<Date.now();if(S.filter==='aktif')return s!=='gizli'&&!past;if(S.filter==='yeni')return s!=='gizli'&&!past&&isNew(x.id);if(S.filter==='tumu')return true;return s===S.filter;});
   if(S.our)L=L.filter(x=>x.sartVar||x.sartOkundu);
   if(S.il)L=L.filter(x=>ilOf(x)===S.il);
   if(S.q){const q=S.q.toLocaleLowerCase('tr');L=L.filter(x=>(x.kurum+' '+x.is+' '+(x.kalemler||[]).map(k=>k.ad+' '+(k.an?(k.an.tarif||'')+' '+((k.an.isaret||{}).marka||''):'')).join(' ')).toLocaleLowerCase('tr').includes(q));}
-  L.sort(S.sort==='son'?(a,b)=>a.son.localeCompare(b.son):(a,b)=>(b._ek||'').localeCompare(a._ek||'')||b.id.localeCompare(a.id));
+  L.sort(S.sort==='son'?(a,b)=>a.son.localeCompare(b.son):(a,b)=>dayK(b._ek).localeCompare(dayK(a._ek))||a.son.localeCompare(b.son));
   const iller=[...new Set(all.filter(x=>new Date(x.son)>=Date.now()).map(ilOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
   const cnt=k=>all.filter(x=>k==='aktif'?active(x):k==='yeni'?active(x)&&isNew(x.id):st(x.id)===k).length;
   const chips=[['aktif','Aktif'],['yeni','Yeni'],['takip','Takipte'],['verildi','Teklif verildi'],['gizli','Gizli'],['tumu','Tümü']].map(([k,l])=>`<span class="chip ${S.filter===k?'on':''}" data-f="${k}">${l}${k!=='tumu'?' · '+cnt(k):''}</span>`).join('');
   shell(`<div class="tools"><input type="search" id="q" placeholder="Kurum, kalem veya marka ara…" value="${esc(S.q)}"><label class="sub"><input type="checkbox" id="our" ${S.our?'checked':''}> Sadece şartnamesi olanlar</label></div>
-  <div class="filters2"><select id="so"><option value="yeni" ${S.sort!=='son'?'selected':''}>En yeni eklenen üstte</option><option value="son" ${S.sort==='son'?'selected':''}>Süresi yaklaşan üstte</option></select> <select id="fi"><option value="">Tüm iller</option>${iller.map(i=>`<option ${S.il===i?'selected':''}>${esc(i)}</option>`).join('')}</select></div>
+  <div class="filters2"><select id="so"><option value="yeni" ${S.sort!=='son'?'selected':''}>Eklenme gününe göre (en yeni üstte)</option><option value="son" ${S.sort==='son'?'selected':''}>Son teklif gününe göre (yaklaşan üstte)</option></select> <select id="fi"><option value="">Tüm iller</option>${iller.map(i=>`<option ${S.il===i?'selected':''}>${esc(i)}</option>`).join('')}</select></div>
   <div class="chips">${chips}</div>
-  <div class="list">${L.length?L.map(card).join(''):`<div class="empty">${S.loaded?(bapV?'Bilimap BAP duyurusu yok. Sabah taraması Bilimap oturumu açıkken yeni BAP alımlarını buraya ekler.':G==='dt'?'Bu filtrede doğrudan temin yok.':'Bu filtrede ihale yok.'):'Yükleniyor…'}</div>`}</div>`,G);
+  <div class="list">${L.length?grouped(L):`<div class="empty">${S.loaded?(bapV?'Bilimap BAP duyurusu yok. Sabah taraması Bilimap oturumu açıkken yeni BAP alımlarını buraya ekler.':G==='dt'?'Bu filtrede doğrudan temin yok.':'Bu filtrede ihale yok.'):'Yükleniyor…'}</div>`}</div>`,G);
   $('#so').onchange=e=>{S.sort=e.target.value;try{localStorage.setItem('ip_sort',S.sort);}catch(_){}renderList();};
   $('#fi').onchange=e=>{S.il=e.target.value;renderList();};
   $('#q').oninput=e=>{S.q=e.target.value;const p=e.target.selectionStart;renderList();const q=$('#q');q.focus();q.setSelectionRange(p,p);};
