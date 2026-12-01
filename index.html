@@ -38,6 +38,7 @@ button.small{padding:4px 9px;font-size:12.5px}
 input[type=search],input[type=text],input[type=number],select,textarea{font:inherit;color:var(--ink);background:var(--input);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
 input[type=search]{min-width:220px}
 .list{display:grid;gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer}.seg button b{color:var(--muted);font-weight:600;margin-left:2px}.seg button.on{background:var(--accent);border-color:var(--accent);color:var(--card)}.seg button.on b{color:var(--card);opacity:.75}.b.uni{border-color:var(--accent);color:var(--accent);font-weight:600}
 .grp-h{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 0;padding:6px 2px;border-bottom:2px solid var(--gold);font-weight:700;color:var(--gold);font-size:15px}.grp-h:first-child{margin-top:0}.grp-h small{color:var(--muted);font-weight:500;font-size:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:center;cursor:pointer}
 .card:hover{border-color:var(--muted)}
@@ -148,7 +149,7 @@ const FIRMA_VARS = {
   argunhan:{ad:"ARGUNHAN DENTAL İÇ VE DIŞ TİCARET SANAYİ LTD. ŞTİ.",kisa:"Argunhan Dental İç ve Dış Ticaret Sanayi Ltd. Şti.",adres:"Cumhuriyet Mh. Millet Cd. Efe Plaza No: 35/302 Melikgazi / KAYSERİ",vergi:"Erciyes V.D. 074 120 9455  •  Tic. Sic. No: 61908  •  Mersis No: 0074120945500001",tel:"",yetkili:"",logo:"arg",kase:true},
   kristal:{ad:"KRİSTAL DİŞ DEPOSU – AHMET ARGUNHAN",kisa:"Kristal Diş Deposu – Ahmet Argunhan",adres:"Cumhuriyet Mah. Tennuri Sok. No:13/C Melikgazi / KAYSERİ",vergi:"",tel:"serhatarg@hotmail.com",yetkili:"",logo:"kr",kase:false}
 };
-const S = {raw:{},analiz:{},dosya:{},usul:'',il:'',sort:(()=>{try{return localStorage.getItem('ip_sort')||'yeni';}catch(e){return 'yeni';}})(),kq:'',seen:null,ihaleler:{},teklif:{},ayar:null,view:'home',cur:null,filter:'aktif',q:'',our:false,loaded:false,stale:false,db:null,canWrite:true};
+const S = {raw:{},analiz:{},dosya:{},usul:'',il:'',sort:(()=>{try{return localStorage.getItem('ip_sort')||'yeni';}catch(e){return 'yeni';}})(),kt:(()=>{try{return localStorage.getItem('ip_kt')||'tumu';}catch(e){return 'tumu';}})(),kq:'',seen:null,ihaleler:{},teklif:{},ayar:null,view:'home',cur:null,filter:'aktif',q:'',our:false,loaded:false,stale:false,db:null,canWrite:true};
 const $ = s=>document.querySelector(s);
 const esc = s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt = n=>(Number(n)||0).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -173,6 +174,7 @@ const isBap=x=>/bilimap/i.test(x.kaynak||'');
 const isDT=x=>/do[ğg]rudan/i.test(x.usul||'');
 const grp=x=>isBap(x)?'bap':isDT(x)?'dt':'ihale';
 const GRPS=['dt','ihale','bap'];
+const isUni=x=>(x.kurum||'').toLocaleLowerCase('tr').includes('üniversite');
 function newCount(g){return allL().filter(x=>active(x)&&isNew(x.id)&&grp(x)===g).length;}
 function shell(inner,tab){
   const T=[['home','⌂','Bugün'],['dt','☰','Doğrudan Temin'],['ihale','⚖','İhaleler'],['bap','🎓','BAP (Bilimap)'],['kalem','⌕','Kalem ara']];
@@ -270,6 +272,7 @@ function renderList(){
   let L=all.filter(x=>{const s=st(x.id);const past=new Date(x.son)<Date.now();if(S.filter==='aktif')return s!=='gizli'&&!past;if(S.filter==='yeni')return s!=='gizli'&&!past&&isNew(x.id);if(S.filter==='tumu')return true;return s===S.filter;});
   if(S.our)L=L.filter(x=>x.sartVar||x.sartOkundu);
   if(S.il)L=L.filter(x=>ilOf(x)===S.il);
+  const ktBase=L;if(!bapV&&S.kt==='uni')L=L.filter(isUni);else if(!bapV&&S.kt==='diger')L=L.filter(x=>!isUni(x));
   if(S.q){const q=S.q.toLocaleLowerCase('tr');L=L.filter(x=>(x.kurum+' '+x.is+' '+(x.kalemler||[]).map(k=>k.ad+' '+(k.an?(k.an.tarif||'')+' '+((k.an.isaret||{}).marka||''):'')).join(' ')).toLocaleLowerCase('tr').includes(q));}
   L.sort(S.sort==='son'?(a,b)=>a.son.localeCompare(b.son):(a,b)=>dayK(b._ek).localeCompare(dayK(a._ek))||a.son.localeCompare(b.son));
   const iller=[...new Set(all.filter(x=>new Date(x.son)>=Date.now()).map(ilOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
@@ -277,16 +280,18 @@ function renderList(){
   const chips=[['aktif','Aktif'],['yeni','Yeni'],['takip','Takipte'],['verildi','Teklif verildi'],['gizli','Gizli'],['tumu','Tümü']].map(([k,l])=>`<span class="chip ${S.filter===k?'on':''}" data-f="${k}">${l}${k!=='tumu'?' · '+cnt(k):''}</span>`).join('');
   shell(`<div class="tools"><input type="search" id="q" placeholder="Kurum, kalem veya marka ara…" value="${esc(S.q)}"><label class="sub"><input type="checkbox" id="our" ${S.our?'checked':''}> Sadece şartnamesi olanlar</label></div>
   <div class="filters2"><select id="so"><option value="yeni" ${S.sort!=='son'?'selected':''}>Eklenme gününe göre (en yeni üstte)</option><option value="son" ${S.sort==='son'?'selected':''}>Son teklif gününe göre (yaklaşan üstte)</option></select> <select id="fi"><option value="">Tüm iller</option>${iller.map(i=>`<option ${S.il===i?'selected':''}>${esc(i)}</option>`).join('')}</select></div>
+  ${bapV?'':`<div class="seg" role="tablist">${[['tumu','Tümü',ktBase.length],['uni','🎓 Üniversiteler',ktBase.filter(isUni).length],['diger','🏥 Hastaneler ve diğer',ktBase.filter(x=>!isUni(x)).length]].map(([k,l,n])=>`<button type="button" class="${S.kt===k?'on':''}" data-kt="${k}">${l} <b>${n}</b></button>`).join('')}</div>`}
   <div class="chips">${chips}</div>
   <div class="list">${L.length?grouped(L):`<div class="empty">${S.loaded?(bapV?'Bilimap BAP duyurusu yok. Sabah taraması Bilimap oturumu açıkken yeni BAP alımlarını buraya ekler.':G==='dt'?'Bu filtrede doğrudan temin yok.':'Bu filtrede ihale yok.'):'Yükleniyor…'}</div>`}</div>`,G);
   $('#so').onchange=e=>{S.sort=e.target.value;try{localStorage.setItem('ip_sort',S.sort);}catch(_){}renderList();};
   $('#fi').onchange=e=>{S.il=e.target.value;renderList();};
+  document.querySelectorAll('[data-kt]').forEach(b=>b.onclick=()=>{S.kt=b.dataset.kt;try{localStorage.setItem('ip_kt',S.kt);}catch(_){}renderList();});
   $('#q').oninput=e=>{S.q=e.target.value;const p=e.target.selectionStart;renderList();const q=$('#q');q.focus();q.setSelectionRange(p,p);};
   $('#our').onchange=e=>{S.our=e.target.checked;renderList();};
   document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{S.filter=c.dataset.f;renderList();});
 }
 function card(x){const d=dueInfo(x.son);const k=x.kalemler||[];const s=st(x.id);
-  return `<div class="card" data-id="${x.id}"><div class="due ${d.hot&&!d.past?'hot':''}">${d.t}<small>${d.rel}</small></div><div><div class="inst">${esc(x.kurum)}</div><div>${esc(x.is)}</div><div class="meta">${ilOf(x)?esc(ilOf(x))+' · ':''}${esc(x.dtno)} · ${k.length} kalem</div></div><div class="badges">${x.sartVar?'<span class="b our">📄 Şartname</span>':''}${x.sartOkundu?`<span class="b our">Şartname incelendi ${x.sartN}/${k.length}</span>`:''}${isNew(x.id)&&active(x)?'<span class="b new">Yeni</span>':''}${isBap(x)?'':isDT(x)?'<span class="b">Doğrudan temin</span>':`<span class="b open">${esc(x.usul)}</span>`}${s!=='yeni'?`<span class="b st-${s}">${STL[s]}</span>`:''}</div></div>`;}
+  return `<div class="card" data-id="${x.id}"><div class="due ${d.hot&&!d.past?'hot':''}">${d.t}<small>${d.rel}</small></div><div><div class="inst">${esc(x.kurum)}</div><div>${esc(x.is)}</div><div class="meta">${ilOf(x)?esc(ilOf(x))+' · ':''}${esc(x.dtno)} · ${k.length} kalem</div></div><div class="badges">${x.sartVar?'<span class="b our">📄 Şartname</span>':''}${x.sartOkundu?`<span class="b our">Şartname incelendi ${x.sartN}/${k.length}</span>`:''}${isNew(x.id)&&active(x)?'<span class="b new">Yeni</span>':''}${!isBap(x)&&isUni(x)?'<span class="b uni">🎓 Üniversite</span>':''}${isBap(x)?'':isDT(x)?'<span class="b">Doğrudan temin</span>':`<span class="b open">${esc(x.usul)}</span>`}${s!=='yeni'?`<span class="b st-${s}">${STL[s]}</span>`:''}</div></div>`;}
 
 // ---------- detay ----------
 function tk(id){if(!S.teklif[id])S.teklif[id]={durum:'yeni',firma:'argunhan',teslim:'Sipariş tarihinden itibaren 15 gün',teslimYeri:'İdare deposu',odeme:'İdare mevzuatına göre',aciklama:'',gecerlilik:'30 gün',satirlar:{}};return S.teklif[id];}
